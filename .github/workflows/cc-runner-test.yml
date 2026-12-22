@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
@@ -22,11 +22,11 @@ jobs:
         run: |
           echo "RESULT $SHOP ip $(curl -s https://api.ipify.org)"
           get() {
-            code=$(curl -s -m 30 -L -A 'Go-http-client/2.0' -D head.txt -o page.html -w '%{http_code} %{size_download}b %{time_total}s' "$1")
+            code=$(curl -s -m 60 -L -A 'Go-http-client/2.0' -D head.txt -o page.html -w '%{http_code} %{size_download}b first byte %{time_starttransfer}s total %{time_total}s' "$1") || true
             echo "RESULT $SHOP $(date -u +%T) $code $1 $(grep -iE '^(retry-after|server|cf-ray|x-ratelimit[^:]*):' head.txt | tr -d '\r' | tr '\n' ' ')"
           }
           get "https://$SHOP/"
-          grep -oE 'href="/catalog/[^"?]+"' page.html | cut -d'"' -f2 | awk '!seen[$0]++' | head -10 > links.txt || true
+          grep -oE 'href="/catalog/[^"?]+"' page.html | cut -d'"' -f2 | awk '!seen[$0]++' | head -6 > links.txt || true
           refused=0
           while read -r link; do
             sleep 2

@@ -1,0 +1,36 @@
+name: crystalcommerce reachability test
+
+# Temporary: a few slow page loads from two shops at once, one job each.
+on:
+  push:
+    branches: [cc-runner-test]
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        shop: [www.capefeargames.com, www.pastimes.net]
+    steps:
+      - name: Load a few pages, one every two seconds
+        env:
+          SHOP: ${{ matrix.shop }}
+        run: |
+          echo "RESULT $SHOP ip $(curl -s https://api.ipify.org)"
+          get() {
+            code=$(curl -s -m 30 -L -A 'Go-http-client/2.0' -D head.txt -o page.html -w '%{http_code} %{size_download}b %{time_total}s' "$1")
+            echo "RESULT $SHOP $(date -u +%T) $code $1 $(grep -iE '^(retry-after|server|cf-ray|x-ratelimit[^:]*):' head.txt | tr -d '\r' | tr '\n' ' ')"
+          }
+          get "https://$SHOP/"
+          grep -oE 'href="/catalog/[^"?]+"' page.html | cut -d'"' -f2 | awk '!seen[$0]++' | head -10 > links.txt || true
+          refused=0
+          while read -r link; do
+            sleep 2
+            get "https://$SHOP$link"
+            case "$code" in 200*) ;; *) refused=$((refused+1)); [ "$refused" -ge 2 ] && { echo "RESULT $SHOP refused twice, stopping"; break; } ;; esac
+          done < links.txt
+          echo "RESULT $SHOP done, $refused refused of $(wc -l < links.txt)"
